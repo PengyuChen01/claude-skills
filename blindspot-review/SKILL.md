@@ -1,0 +1,57 @@
+---
+name: blindspot-review
+description: Recurring blind-spot checklist. Load at the START of every coding task (before writing code) and keep it in mind while writing; run it again before declaring done or opening/updating a PR, and after review comments (Copilot or human). Any language or stack. Also record new lessons here after each review round.
+---
+
+# blindspot-review
+
+Load this first on every task, then write code with the checklist in mind (design the gates, tests and permissions to satisfy it up front), and run it again before saying "done". Goal: catch the blind spots that past reviews found.
+
+## Procedure
+0. Before writing: skim the checklist and note which items apply to this task (e.g. gate or approval flow, IAM, new variables, duplicated dev/prod blocks); plan the tests for those cases first.
+1. Walk the checklist below against the diff. For each item write one line: pass, fix, or n/a.
+2. When review comments arrive: before fixing them one by one, group them by category. If a comment matches no category, add a new lesson (see "Adding lessons").
+3. After fixing, grep for the same pattern elsewhere (duplicated blocks, sibling files, other modules).
+
+## Checklist
+
+### 0. Any code
+- Test the normal case, the empty/none case, the error case, and the large/many case, not only the case you were fixing.
+- Re-read the diff as a reviewer: unused code left behind, docs/comments that no longer match, tests that only restate the implementation.
+- Comments that claim coverage ("covers every X role") must be checked against the real names/defaults (grep the variable defaults); otherwise state only the actual rule (e.g. the ARN pattern) and the naming requirement.
+- When two inputs carry the same fact (an ID that embeds a name, plus that name as its own field), check that they agree, and test with an exact-mismatch and a prefix-only value. Callers that build them separately will drift.
+- When moving or inserting lines, keep each comment directly above the line it describes; re-read the neighbours of every edited hunk.
+- Shell with `set -o pipefail`: `producer | grep -q` (or `| head`) can fail when the reader exits early and the producer gets SIGPIPE (141), giving random false negatives on large output. Capture first (`out=$(cmd)`), then `grep -q <<<"$out"`; test with a large stubbed output.
+
+### 1. Test the happy path, not only the failure path
+- For every gate/check/validator, test three inputs: should pass, should block, malformed input.
+- Example: `jq -e` exits 4 on empty output, so `.[]` over an empty array fails. Use `join("\n")` or `// empty` deliberately. Run the real command on sample data for empty, one, many.
+- After clearing a pre-existing problem, re-ask: which path is now the normal one, and was it ever exercised?
+
+### 2. Approval must bind to the exact thing executed
+- Any "plan, approve, apply" flow: the apply must use the identical object (full 40-char SHA, plan file, or a digest of the reviewed changes). Re-planning after approval is not the approved plan.
+- Refs like `main`, tags and short SHAs move; require a full SHA and validate with `^[0-9a-f]{40}$` in the first job.
+- Different environments have different secrets and vars; two jobs can silently see different inputs.
+
+### 3. Least privilege, and no weakening fallbacks
+- For each IAM action, check whether it supports resource-level scoping (e.g. `DeregisterTaskDefinition`) and split it from the `Resource: "*"` statement.
+- Never document a fallback that drops an approval/environment condition for prod. Fail closed; relaxing is dev-only and must say so.
+- Any permission or behaviour beyond what the ticket asked for (e.g. a read added for idempotency to a "write-only" role) gets an inline comment saying it's extra and why, next to the grant.
+- Narrowed IAM changes need a re-apply of the module to take effect; say so.
+
+### 4. Configured is not the same as effective
+- Trace every variable to where it is read: GitHub `vars.*` and `secrets.*` are not exported to the shell; they must be mapped into the step `env:`.
+- A success signal must cover every changed component (app and worker, not only app).
+- Do not assume the code at runtime is the newest: a job may check out an old SHA, so do not depend on outputs or files only newer code defines. Read from state or the live system instead.
+- When one block is duplicated (dev/prod), fix all copies and grep for the pattern.
+- Path-filtered CI: for every file an automation (Dependabot, codegen) can change, confirm some `pull_request` workflow's `paths:` matches it; otherwise the PR runs no checks. Don't claim "CI covers it" without checking the filters.
+- Dependabot-triggered runs read only Dependabot secrets, not Actions secrets. When a workflow adds a `secrets.*` input, check Dependabot PRs still pass (store it there too, or gate the job).
+- A linter passing is not proof it checked the thing you care about: feed it a deliberately broken sample of *that* case (e.g. actionlint skips input checks for SHA-pinned actions).
+
+### 5. Process
+- Never print or paste secret values (macOS `sed` lacks `\s`; use `[[:space:]]` or `awk`).
+- Read-only on external services unless approved; confirm the account (dev vs prod) before any write.
+- Shared env applied from a branch (e.g. an `apply-dev` label) resets it to *your* branch: resources a teammate applied from an unmerged branch get destroyed. Before applying, check the channel and run a plan; any destroy your diff doesn't explain means stop and ask.
+
+## Adding lessons
+After each review round, add one short bullet under the matching category (or a new category): the mistake, the general rule, and a concrete check. Keep entries generic, not tied to one PR. Do not store secrets or real identifiers.
