@@ -16,6 +16,7 @@ Load this first on every task, then write code with the checklist in mind (desig
 ## Checklist
 
 ### 0. Any code
+- Read and understand every line of the diff: be able to say what each line does and why it's needed. If a line can't be explained, it doesn't belong.
 - Test the normal case, the empty/none case, the error case, and the large/many case, not only the case you were fixing.
 - Re-read the diff as a reviewer: unused code left behind, docs/comments that no longer match, tests that only restate the implementation.
 - Comments that claim coverage ("covers every X role") must be checked against the real names/defaults (grep the variable defaults); otherwise state only the actual rule (e.g. the ARN pattern) and the naming requirement.
