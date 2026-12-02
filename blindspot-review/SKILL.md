@@ -39,6 +39,7 @@ Load this first on every task, then write code with the checklist in mind (desig
 - Never document a fallback that drops an approval/environment condition for prod. Fail closed; relaxing is dev-only and must say so.
 - Any permission or behaviour beyond what the ticket asked for (e.g. a read added for idempotency to a "write-only" role) gets an inline comment saying it's extra and why, next to the grant.
 - Narrowed IAM changes need a re-apply of the module to take effect; say so.
+- Keep bootstrap-managed IAM policies outside a CI/TFC role's own writable policy ARN patterns; compare exact names and check whether `CreatePolicyVersion` could rewrite a policy attached to that same role.
 
 ### 4. Configured is not the same as effective
 - Trace every variable to where it is read: GitHub `vars.*` and `secrets.*` are not exported to the shell; they must be mapped into the step `env:`.
