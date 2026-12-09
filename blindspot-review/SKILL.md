@@ -20,9 +20,20 @@ Load this first on every task, then write code with the checklist in mind (desig
 - Test the normal case, the empty/none case, the error case, and the large/many case, not only the case you were fixing.
 - Re-read the diff as a reviewer: unused code left behind, docs/comments that no longer match, tests that only restate the implementation.
 - Comments that claim coverage ("covers every X role") must be checked against the real names/defaults (grep the variable defaults); otherwise state only the actual rule (e.g. the ARN pattern) and the naming requirement.
+- Comments that reference repository files must point to a path that exists on the target branch; verify the exact path against the tree and grep it after file moves or consolidation.
+- Comments that say what another component does with a value ("downstream X derives Y from it") must be traced end to end: confirm the value actually reaches that component. Otherwise say only what this code does with it.
 - When two inputs carry the same fact (an ID that embeds a name, plus that name as its own field), check that they agree, and test with an exact-mismatch and a prefix-only value. Callers that build them separately will drift.
 - When moving or inserting lines, keep each comment directly above the line it describes; re-read the neighbours of every edited hunk.
 - Shell with `set -o pipefail`: `producer | grep -q` (or `| head`) can fail when the reader exits early and the producer gets SIGPIPE (141), giving random false negatives on large output. Capture first (`out=$(cmd)`), then `grep -q <<<"$out"`; test with a large stubbed output.
+
+### 0.5 Readability (Google code review: "can a reader understand it quickly?")
+- Can a teammate who has never seen it understand each new function in one read, without jumping to another definition? If not, simplify before sending.
+- No anonymous nested tuples (`name, (a, b, c) = x`) or `tuple[str, tuple[str, str, str]]` types: use a NamedTuple/dataclass with named fields.
+- No boolean positional parameters (`f(status, job is not None)`): pass the object itself or use a keyword-only/enum argument.
+- A sentence built by several conditional `+=` steps: build a list of parts and join it, with a one-line example of the final output above it.
+- Hints and messages must be true for every input kind they can see (e.g. a field that only one job type has); branch on the kind instead of covering all in one sentence.
+- Copying an existing block for the third time: extract a helper, or at least call out the duplication (and leave it if refactoring the old copies is out of scope).
+- Comments explain why, not what; names say what a value is (`console_path`, not `fragment`).
 
 ### 1. Test the happy path, not only the failure path
 - For every gate/check/validator, test three inputs: should pass, should block, malformed input.
@@ -39,6 +50,7 @@ Load this first on every task, then write code with the checklist in mind (desig
 - Never document a fallback that drops an approval/environment condition for prod. Fail closed; relaxing is dev-only and must say so.
 - Any permission or behaviour beyond what the ticket asked for (e.g. a read added for idempotency to a "write-only" role) gets an inline comment saying it's extra and why, next to the grant.
 - Narrowed IAM changes need a re-apply of the module to take effect; say so.
+- Roles that a service assumes on behalf of a human session (e.g. SageMaker Pipelines started from Doormat/SSO) need `sts:SetSourceIdentity` in the trust, and so does every downstream role the identity propagates to. Services may also tag what they create (needs `AddTags`). A minimal policy that passes review can still fail at runtime: prove it with one real run before calling it done.
 - Keep bootstrap-managed IAM policies outside a CI/TFC role's own writable policy ARN patterns; compare exact names and check whether `CreatePolicyVersion` could rewrite a policy attached to that same role.
 
 ### 4. Configured is not the same as effective
