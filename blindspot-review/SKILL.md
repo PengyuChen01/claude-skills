@@ -10,6 +10,7 @@ Load this first on every task, then write code with the checklist in mind (desig
 ## Procedure
 0. Before writing: skim the checklist and note which items apply to this task (e.g. gate or approval flow, IAM, new variables, duplicated dev/prod blocks); plan the tests for those cases first.
 1. Walk the checklist below against the diff. For each item write one line: pass, fix, or n/a.
+   Save it as `~/.claude/blindspot/<repo>-<short sha>.md` with a `## Checklist` section (8+ `- <item>: pass|fix|n/a` lines) and a `## Duplicated facts` section (each fact with more than one source, all its sources, and the mismatch test; or "none" and why). A hook blocks `git push`, `gh pr create/edit` and review replies until this file exists for HEAD; a new commit needs a new file.
 2. When review comments arrive: before fixing them one by one, group them by category. If a comment matches no category, add a new lesson (see "Adding lessons").
 3. After fixing, grep for the same pattern elsewhere (duplicated blocks, sibling files, other modules).
 
@@ -23,6 +24,7 @@ Load this first on every task, then write code with the checklist in mind (desig
 - Comments that reference repository files must point to a path that exists on the target branch; verify the exact path against the tree and grep it after file moves or consolidation.
 - Comments that say what another component does with a value ("downstream X derives Y from it") must be traced end to end: confirm the value actually reaches that component. Otherwise say only what this code does with it.
 - When two inputs carry the same fact (an ID that embeds a name, plus that name as its own field), check that they agree, and test with an exact-mismatch and a prefix-only value. Callers that build them separately will drift.
+- When you drop or stop using an input in one step (e.g. "derive the version from the path instead"), list every other place the same fact still enters, including old code outside the diff. Either wire them to one source or delete the extra input; a passing test with matching values proves nothing.
 - When moving or inserting lines, keep each comment directly above the line it describes; re-read the neighbours of every edited hunk.
 - Shell with `set -o pipefail`: `producer | grep -q` (or `| head`) can fail when the reader exits early and the producer gets SIGPIPE (141), giving random false negatives on large output. Capture first (`out=$(cmd)`), then `grep -q <<<"$out"`; test with a large stubbed output.
 
@@ -51,6 +53,7 @@ Load this first on every task, then write code with the checklist in mind (desig
 - Any permission or behaviour beyond what the ticket asked for (e.g. a read added for idempotency to a "write-only" role) gets an inline comment saying it's extra and why, next to the grant.
 - Narrowed IAM changes need a re-apply of the module to take effect; say so.
 - Roles that a service assumes on behalf of a human session (e.g. SageMaker Pipelines started from Doormat/SSO) need `sts:SetSourceIdentity` in the trust, and so does every downstream role the identity propagates to. Services may also tag what they create (needs `AddTags`). A minimal policy that passes review can still fail at runtime: prove it with one real run before calling it done.
+- Orchestrators read job outputs with their own role, not the job's: e.g. SageMaker Pipelines PropertyFiles need s3:GetObject on that path for the pipeline role. When a step's output feeds the orchestrator, grant the orchestrator role read on that exact path.
 - Keep bootstrap-managed IAM policies outside a CI/TFC role's own writable policy ARN patterns; compare exact names and check whether `CreatePolicyVersion` could rewrite a policy attached to that same role.
 
 ### 4. Configured is not the same as effective
